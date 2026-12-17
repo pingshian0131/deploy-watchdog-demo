@@ -1,0 +1,48 @@
+name: Build image
+
+# Push to main builds the image and pushes it to GHCR.
+# Watchtower on the server pulls :main at 03:00 (Asia/Taipei) and restarts the container.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: build-image-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build
+        run: |
+          docker build \
+            --build-arg GIT_SHA=${{ github.sha }} \
+            --build-arg BUILD_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ) \
+            --label org.opencontainers.image.source=https://github.com/${{ github.repository }} \
+            -t "$IMAGE:main" -t "$IMAGE:${{ github.sha }}" .
+      - name: Smoke test the image
+        run: |
+          docker run -d --name smoke -p 8080:80 "$IMAGE:main"
+          sleep 2
+          curl -fsS http://localhost:8080/healthz
+          curl -fsS http://localhost:8080/version.json | grep -q "${{ github.sha }}"
+          docker rm -f smoke
+      - name: Push
+        run: |
+          docker push "$IMAGE:main"
+          docker push "$IMAGE:${{ github.sha }}"
