@@ -37,7 +37,9 @@ Other commands: `watchdog.py status` (tracked cards), `watchdog.py observe` (rea
 
 ## What to reply (automation runs)
 
-Your reply is posted to Discord. Keep it short, in 繁體中文, no tables.
+The script posts verified deploys and alerts to the Discord channel webhook itself (`discord` in the
+JSON says whether it was sent). Your reply is the run summary. Keep it short, in 繁體中文, no tables.
+If `discord` starts with `failed`, say so first.
 
 - `alerts` not empty → start with `🚨 Deploy Watchdog`, list each alert, the card stage, and what to check.
   Mention that details are in the Trello card comment.

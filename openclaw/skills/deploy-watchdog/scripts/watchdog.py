@@ -236,6 +236,48 @@ def verify_comment(sha: str, checks: list[dict], tri: dict, passed: bool) -> str
     return "\n".join(L)
 
 
+# ---------------------------------------------------------------- discord
+
+WEBHOOK_FILE = BASE / "discord-webhook"
+
+
+def notify(report: dict) -> str:
+    """Post verified deploys and alerts to the Discord channel webhook. Returns what happened."""
+    finals = [e for e in report["events"] if e["stage"] in FINAL]
+    if not finals and not report["alerts"]:
+        return "nothing to send"
+    if not WEBHOOK_FILE.exists():
+        return "no webhook configured"
+    card = f"Trello: Deploy Watchdog Demo board, card ({report['head']})"
+    if report["alerts"] or any(e["stage"] == "failed" for e in finals):
+        lines = [f"🚨 **Deploy Watchdog**: {report['head']} {report['title']}", f"Stage: {report['stage']}"]
+        lines += [f"- {a}" for a in report["alerts"]]
+        lines.append(f"Details in the card comment. {card}")
+    else:
+        summ = next((e.get("summary") for e in finals if e.get("summary")), {}) or {}
+        tri = summ.get("triage") or {}
+        ch = summ.get("changes") or {}
+        lines = [f"✅ **{report['head']} {report['title']}** is live and verified",
+                 f"Smoke checks {summ.get('checks_passed', '?')}/{summ.get('checks', '?')} passed",
+                 "Triage: " + " · ".join(f"{p} {tri.get(p, 0)}" for p in ("P0", "P1", "P2", "P3"))]
+        if ch.get("resolved"):
+            lines.append("Resolved: " + ", ".join(ch["resolved"]))
+        if ch.get("new"):
+            lines.append("New: " + ", ".join(ch["new"]))
+    body = json.dumps({"username": "Deploy Watchdog", "content": "\n".join(lines)[:1900],
+                       "allowed_mentions": {"parse": []}}).encode()
+    url = WEBHOOK_FILE.read_text().strip()
+    req = urllib.request.Request(url, data=body, method="POST", headers={
+        "Content-Type": "application/json", "User-Agent": "deploy-watchdog"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return f"sent ({r.status})"
+    except urllib.error.HTTPError as e:
+        return f"failed (HTTP {e.code})"
+    except OSError as e:
+        return f"failed ({e})"
+
+
 # ---------------------------------------------------------------- step
 
 def step() -> dict:
@@ -320,8 +362,10 @@ def step() -> dict:
         alerts.append(f"Site {SITE} is not answering /version.json")
 
     save_state(state)
-    return {"head": head["sha"][:7], "title": head["title"], "stage": card["stage"], "ci": ci,
-            "deployed": str(obs["deployed_sha"])[:7], "events": events, "alerts": alerts}
+    report = {"head": head["sha"][:7], "title": head["title"], "stage": card["stage"], "ci": ci,
+              "deployed": str(obs["deployed_sha"])[:7], "events": events, "alerts": alerts}
+    report["discord"] = notify(report)
+    return report
 
 
 def main() -> int:
@@ -330,6 +374,10 @@ def main() -> int:
         print(json.dumps(observe()))
     elif cmd == "step":
         print(json.dumps(step(), ensure_ascii=False, indent=1))
+    elif cmd == "test-discord":
+        print(notify({"head": "test", "title": "webhook check from the sandbox", "stage": "-",
+                      "events": [{"stage": "verified", "summary": {"checks_passed": 0, "checks": 0}}],
+                      "alerts": []}))
     elif cmd == "status":
         for c in load_state()["cards"].values():
             print(f"{c['sha'][:7]}  {c['stage']:<10} {c['name']}")
