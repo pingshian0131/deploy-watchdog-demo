@@ -42,3 +42,16 @@ Schema and seed data (`db/`) are applied on every start and are idempotent.
 
 The host inventory runs over an SSH key that is pinned to the collector script (`command=` in
 `authorized_keys`, no PTY, no forwarding), so the agent cannot run anything else on the server.
+
+## Demo runs (2026-12-18)
+
+Four merges, each followed end to end by the agent in the OpenShell sandbox:
+
+| PR | What changed | What the agent reported |
+|---|---|---|
+| [#3](https://github.com/pingshian0131/deploy-watchdog-demo/pull/3) | Discord alerts, sturdier trigger | 16:02 rollout, 8/8 checks → Verified ✅ |
+| [#4](https://github.com/pingshian0131/deploy-watchdog-demo/pull/4) | Pricing sorted by a column that does not exist | CI smoke test failed, nothing pushed → Failed ❌ |
+| [#5](https://github.com/pingshian0131/deploy-watchdog-demo/pull/5) | Pricing fixed, `/contact` pre-fills `?topic=` | CI green, but after the 17:00 rollout `GET /contact` returned 500 → Failed ❌ |
+| [#6](https://github.com/pingshian0131/deploy-watchdog-demo/pull/6) | `/contact` works without a topic | 18:02 rollout, 8/8 checks → Verified ✅ |
+
+CI only exercises `POST /contact`, so the #5 bug passed CI; the watchdog caught it by checking the live site after the rollout.
