@@ -47,18 +47,24 @@ jobs:
           HARBOR_PASSWORD: ${{ secrets.HARBOR_PASSWORD }}
         run: echo "$HARBOR_PASSWORD" | docker login "$REGISTRY" -u "$HARBOR_USER" --password-stdin
 
-      - name: Build for the runner and smoke test
+      - name: Build for the runner and smoke test against Postgres
         run: |
+          id=${{ github.run_id }}
           docker build \
             --build-arg GIT_SHA=${{ github.sha }} \
             --build-arg BUILD_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ) \
             -t "smoke-${{ github.sha }}" .
-          docker rm -f "smoke-${{ github.run_id }}" >/dev/null 2>&1 || true
-          docker run -d --name "smoke-${{ github.run_id }}" -p 127.0.0.1::80 "smoke-${{ github.sha }}"
-          port=$(docker port "smoke-${{ github.run_id }}" 80/tcp | head -1 | cut -d: -f2)
-          sleep 2
-          curl -fsS "http://127.0.0.1:$port/healthz"
+          docker network create "smoke-$id" >/dev/null
+          docker run -d --name "smoke-db-$id" --network "smoke-$id" \
+            -e POSTGRES_PASSWORD=smoke -e POSTGRES_DB=shop postgres:17-alpine >/dev/null
+          docker run -d --name "smoke-app-$id" --network "smoke-$id" -p 127.0.0.1::3000 \
+            -e DATABASE_URL="postgres://postgres:smoke@smoke-db-$id:5432/shop" "smoke-${{ github.sha }}" >/dev/null
+          port=$(docker port "smoke-app-$id" 3000/tcp | head -1 | cut -d: -f2)
+          for i in $(seq 1 30); do curl -fsS "http://127.0.0.1:$port/healthz" && break; sleep 2; done
           curl -fsS "http://127.0.0.1:$port/version.json" | grep -q "${{ github.sha }}"
+          curl -fsS "http://127.0.0.1:$port/products?q=boot" | grep -q "Snow boots"
+          curl -fsS "http://127.0.0.1:$port/pricing" | grep -q "Expedition"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -d 'name=CI&email=ci@example.com&body=smoke' "http://127.0.0.1:$port/contact")" = 200
 
       - name: Build amd64 + arm64 and push
         # RackNerd is amd64, the Mac is arm64
@@ -76,7 +82,8 @@ jobs:
       - name: Clean up
         if: always()
         run: |
-          docker rm -f "smoke-${{ github.run_id }}" >/dev/null 2>&1 || true
+          docker rm -f "smoke-app-${{ github.run_id }}" "smoke-db-${{ github.run_id }}" >/dev/null 2>&1 || true
+          docker network rm "smoke-${{ github.run_id }}" >/dev/null 2>&1 || true
           docker rmi "smoke-${{ github.sha }}" >/dev/null 2>&1 || true
           docker buildx rm watchdog >/dev/null 2>&1 || true
           docker logout "$REGISTRY" >/dev/null 2>&1 || true

@@ -1,7 +1,15 @@
-FROM nginx:1.27-alpine
+FROM node:24-alpine
+WORKDIR /app
+ENV NODE_ENV=production
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+COPY src ./src
+COPY db ./db
+COPY public ./public
 ARG GIT_SHA=dev
 ARG BUILD_TIME=unknown
-COPY site/ /usr/share/nginx/html/
-COPY nginx.conf /etc/nginx/conf.d/default.conf
-# version.json lets the watchdog confirm which commit is actually live
-RUN printf '{"sha":"%s","built_at":"%s"}\n' "$GIT_SHA" "$BUILD_TIME" > /usr/share/nginx/html/version.json
+# /version.json reports these so the watchdog can tell exactly which commit is live
+ENV GIT_SHA=$GIT_SHA BUILD_TIME=$BUILD_TIME PORT=3000
+USER node
+EXPOSE 3000
+CMD ["node", "src/server.js"]
