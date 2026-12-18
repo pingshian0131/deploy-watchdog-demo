@@ -34,7 +34,10 @@ jobs:
           cfg="$RUNNER_TEMP/docker-config"
           mkdir -p "$cfg/cli-plugins"
           ln -sf "$HOME/.docker/cli-plugins/docker-buildx" "$cfg/cli-plugins/docker-buildx"
-          echo '{}' > "$cfg/config.json"
+          # A config that already has an "auths" entry makes the Docker CLI keep using the plain
+          # file store; an empty one makes it fall back to the macOS keychain helper, which a
+          # background service cannot unlock ("User interaction is not allowed").
+          printf '{"auths":{"%s":{}}}\n' "$REGISTRY" > "$cfg/config.json"
           echo "DOCKER_CONFIG=$cfg" >> "$GITHUB_ENV"
           echo "DOCKER_HOST=unix://$HOME/.orbstack/run/docker.sock" >> "$GITHUB_ENV"
 
