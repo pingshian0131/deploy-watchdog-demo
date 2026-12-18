@@ -10,6 +10,8 @@ app.use(express.static(new URL('../public', import.meta.url).pathname));
 const version = {
   sha: process.env.GIT_SHA || 'dev',
   built_at: process.env.BUILD_TIME || 'unknown',
+  // Process start time: changes when the container restarts (e.g. after a crash), unlike built_at.
+  started_at: new Date().toISOString(),
 };
 
 app.get('/version.json', (_req, res) => {
