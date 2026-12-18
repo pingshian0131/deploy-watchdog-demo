@@ -77,9 +77,10 @@ def minutes_since(ts: str) -> float:
     return (dt.datetime.now(dt.timezone.utc) - t).total_seconds() / 60
 
 
-def http(url: str, method: str = "GET", body: bytes | None = None, timeout: int = 20) -> tuple[int, str, float]:
+def http(url: str, method: str = "GET", body: bytes | None = None, timeout: int = 20,
+         headers: dict | None = None, resp_headers: dict | None = None) -> tuple[int, str, float]:
     req = urllib.request.Request(url, data=body, method=method, headers={
-        "User-Agent": "deploy-watchdog", "Accept": "application/json, text/html;q=0.9"})
+        "User-Agent": "deploy-watchdog", "Accept": "application/json, text/html;q=0.9", **(headers or {})})
     if body is not None:
         req.add_header("Content-Type", "application/json")
     if "api.github.com" in url and os.environ.get("GITHUB_TOKEN"):
@@ -87,15 +88,41 @@ def http(url: str, method: str = "GET", body: bytes | None = None, timeout: int 
     t0 = time.monotonic()
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
+            if resp_headers is not None:
+                resp_headers.update(r.headers.items())
             return r.status, r.read().decode(errors="replace"), time.monotonic() - t0
     except urllib.error.HTTPError as e:
+        if resp_headers is not None:
+            resp_headers.update(e.headers.items())
         return e.code, e.read().decode(errors="replace"), time.monotonic() - t0
 
 
+GH_CACHE = BASE / "github-etags.json"
+
+
 def gh(path: str):
-    code, text, _ = http(f"https://api.github.com/repos/{REPO}{path}")
+    """GitHub API GET with ETag revalidation. Unauthenticated calls get 60 per hour per IP, and polling
+    every two minutes needs about that many; a 304 Not Modified answer does not count against the limit."""
+    try:
+        cache = json.loads(GH_CACHE.read_text())
+    except (OSError, ValueError):
+        cache = {}
+    hit = cache.get(path)
+    got: dict = {}
+    code, text, _ = http(f"https://api.github.com/repos/{REPO}{path}",
+                         headers={"If-None-Match": hit["etag"]} if hit else None, resp_headers=got)
+    if code == 304 and hit:
+        return json.loads(hit["body"])
     if code != 200:
         raise RuntimeError(f"GitHub {path}: HTTP {code} {text[:150]}")
+    etag = next((v for k, v in got.items() if k.lower() == "etag"), None)
+    if etag:
+        cache[path] = {"etag": etag, "body": text}
+        cache = dict(list(cache.items())[-50:])
+        BASE.mkdir(parents=True, exist_ok=True)
+        tmp = GH_CACHE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(cache))
+        tmp.replace(GH_CACHE)
     return json.loads(text)
 
 
