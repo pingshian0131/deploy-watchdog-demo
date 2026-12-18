@@ -9,10 +9,11 @@ Pipeline: push to `main` → a self-hosted runner on a Mac Studio builds amd64 +
 Pages: `/` (featured products), `/products?q=` (search), `/pricing`, `/contact` (writes to Postgres).
 API: `POST /api/feedback` with `{"rating": 1-5, "comment": "..."}` (JSON, stored in Postgres, returns only an id).
 
-> **Intentionally vulnerable runtime.** The image is pinned to `node:26.15.0-alpine`, which is affected by
+> **Vulnerability demo history.** The image ran `node:26.15.0-alpine`, affected by
 > [CVE-2026-143945](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability)
-> (V8 `JSON.parse` use-after-free, fixed in 26.15.1). It exists so the Deploy Watchdog demo can show a
-> vulnerability being found, triaged, verified and patched. The site is only reachable over a private tailnet.
+> (V8 `JSON.parse` use-after-free). Deploy Watchdog's triage found it (P2: critical, but tailnet-only),
+> an ARTEX verification task rated it "affected but not reachable" with no crash, and this commit
+> upgrades the runtime to `node:26.15.1-alpine`, which contains the fix.
 `/healthz` returns `ok` only when the database answers.
 
 ## Run locally
