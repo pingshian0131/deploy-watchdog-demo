@@ -57,7 +57,7 @@ app.get('/products', async (req, res, next) => {
 
 app.get('/pricing', async (_req, res, next) => {
   try {
-    const { rows } = await pool.query('SELECT name, price_cents, perks FROM plans ORDER BY display_order');
+    const { rows } = await pool.query('SELECT name, price_cents, perks FROM plans ORDER BY sort_order');
     res.send(layout('Pricing', `
       <h2>Pricing</h2>
       <table id="price-table">
@@ -77,7 +77,11 @@ const contactForm = (msg = '') => layout('Contact', `
     <button>Send</button>
   </form>`);
 
-app.get('/contact', (_req, res) => res.send(contactForm()));
+app.get('/contact', (req, res) => {
+  // Pre-fill the subject when a product page links here with ?topic=...
+  const topic = req.query.topic.trim().slice(0, 60).replace(/[<>&"]/g, '');
+  res.send(contactForm(topic ? `<p class="note">About: ${topic}</p>` : ''));
+});
 
 // JSON API. Parses untrusted JSON from the network (JSON.parse via express.json),
 // which is the attack surface of CVE-2026-143945 on Node.js 26 < 26.15.1.
