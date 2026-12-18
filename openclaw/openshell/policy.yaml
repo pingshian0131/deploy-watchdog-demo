@@ -38,3 +38,21 @@ network_policies:
       - {host: raw.githubusercontent.com, port: 443}
     binaries:
       - path: /usr/bin/python3.13
+  local_model:
+    endpoints:
+      - {host: host.docker.internal, port: 8000, protocol: rest, enforcement: enforce, access: read-write}
+    binaries:
+      - path: /usr/local/bin/node
+  discord_webhook:
+    # Only POST to this one channel webhook. <WEBHOOK_ID> is filled in when the policy is applied.
+    endpoints:
+      - host: discord.com
+        port: 443
+        protocol: rest
+        enforcement: enforce
+        rules:
+          - allow:
+              method: POST
+              path: "/api/webhooks/<WEBHOOK_ID>/**"
+    binaries:
+      - path: /usr/bin/python3.13

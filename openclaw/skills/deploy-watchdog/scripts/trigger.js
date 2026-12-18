@@ -9,7 +9,11 @@ if (r.status !== "completed" || r.exitCode !== 0) {
   throw new Error("watchdog observe failed (exit " + r.exitCode + "): " +
     String(r.message || r.aggregated || "").slice(-200));
 }
-const o = JSON.parse(r.aggregated);
+// The gateway's shell can print notices before the output; use the JSON line.
+const out = String(r.aggregated || "");
+const line = out.split("\n").find((l) => l.trim().startsWith("{"));
+if (!line) throw new Error("watchdog observe printed no JSON: " + out.slice(0, 300));
+const o = JSON.parse(line);
 const observed = {
   head: o.head.sha,
   ci: o.ci.status + ":" + (o.ci.conclusion || ""),
