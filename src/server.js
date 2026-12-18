@@ -79,7 +79,7 @@ const contactForm = (msg = '') => layout('Contact', `
 
 app.get('/contact', (req, res) => {
   // Pre-fill the subject when a product page links here with ?topic=...
-  const topic = req.query.topic.trim().slice(0, 60).replace(/[<>&"]/g, '');
+  const topic = String(req.query.topic || '').trim().slice(0, 60).replace(/[<>&"]/g, '');
   res.send(contactForm(topic ? `<p class="note">About: ${topic}</p>` : ''));
 });
 
