@@ -27,3 +27,18 @@ docker run --rm --network shop -p 3000:3000 \
 ```
 
 Schema and seed data (`db/`) are applied on every start and are idempotent.
+
+## OpenClaw automation
+
+`openclaw/skills/deploy-watchdog/` is the skill the OpenClaw agent uses to follow each merge on the
+**Deploy Watchdog Demo** Trello board (`Merged → Deploying → Verifying → Verified ✅ / Failed ❌`):
+
+- `scripts/trigger.js`: read-only condition gate, checked every 2 minutes. It wakes the agent only when
+  the newest commit on `main` has work to do, so quiet checks cost no model turn.
+- `scripts/watchdog.py step`: creates and moves the card, comments CI and rollout status, runs smoke checks
+  against the live site and [vuln-triage](https://github.com/pingshian0131/vuln-triage) on the host, and
+  fails the card on a CI failure, a rollout timeout, a failed check, or a new P0/P1 vulnerability.
+- The agent posts the result to Discord: verified deploys briefly, failures as alerts.
+
+The host inventory runs over an SSH key that is pinned to the collector script (`command=` in
+`authorized_keys`, no PTY, no forwarding), so the agent cannot run anything else on the server.
