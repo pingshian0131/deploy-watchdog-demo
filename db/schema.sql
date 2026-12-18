@@ -23,3 +23,10 @@ CREATE TABLE IF NOT EXISTS messages (
   body       text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS feedback (
+  id         serial PRIMARY KEY,
+  rating     smallint NOT NULL CHECK (rating BETWEEN 1 AND 5),
+  comment    text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now()
+);

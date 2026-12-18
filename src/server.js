@@ -77,6 +77,22 @@ const contactForm = (msg = '') => layout('Contact', `
 
 app.get('/contact', (_req, res) => res.send(contactForm()));
 
+// JSON API. Parses untrusted JSON from the network (JSON.parse via express.json),
+// which is the attack surface of CVE-2026-143945 on Node.js 26 < 26.15.1.
+// It stores the feedback and returns only an id: parsed input is never echoed back.
+app.post('/api/feedback', express.json({ limit: '10kb' }), async (req, res, next) => {
+  try {
+    const rating = Number(req.body?.rating);
+    const comment = typeof req.body?.comment === 'string' ? req.body.comment.slice(0, 1000) : '';
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+      return res.status(400).json({ ok: false, error: 'rating must be an integer from 1 to 5' });
+    }
+    const { rows } = await pool.query(
+      'INSERT INTO feedback (rating, comment) VALUES ($1, $2) RETURNING id', [rating, comment]);
+    res.status(201).json({ ok: true, id: rows[0].id });
+  } catch (err) { next(err); }
+});
+
 app.post('/contact', async (req, res, next) => {
   try {
     const name = String(req.body.name || '').trim().slice(0, 100);
@@ -92,13 +108,16 @@ app.post('/contact', async (req, res, next) => {
 
 app.use((_req, res) => res.status(404).send(layout('Not found', '<h2>Not found</h2>')));
 app.use((err, _req, res, _next) => {
+  if (err.type === 'entity.parse.failed' || err.type === 'entity.too.large') {
+    return res.status(err.status || 400).json({ ok: false, error: 'invalid JSON body' });
+  }
   console.error(err);
   res.status(500).send(layout('Error', '<h2>Something went wrong</h2>'));
 });
 
 const port = Number(process.env.PORT || 3000);
 await migrate();
-const server = app.listen(port, () => console.log(`listening on :${port} (${version.sha.slice(0, 7)})`));
+const server = app.listen(port, () => console.log(`listening on :${port} (${version.sha.slice(0, 7)}, node ${process.version})`));
 
 for (const sig of ['SIGTERM', 'SIGINT']) {
   process.on(sig, () => server.close(() => pool.end().then(() => process.exit(0))));

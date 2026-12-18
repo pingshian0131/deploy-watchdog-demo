@@ -1,4 +1,6 @@
-FROM node:24-alpine
+# Deliberately pinned to an affected release for the vulnerability-triage demo:
+# CVE-2026-143945 (V8 JSON.parse use-after-free) affects Node.js 26.0.0 – 26.15.0, fixed in 26.15.1.
+FROM node:26.15.0-alpine
 WORKDIR /app
 ENV NODE_ENV=production
 COPY package.json package-lock.json ./

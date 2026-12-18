@@ -7,6 +7,12 @@ Pipeline: push to `main` → a self-hosted runner on a Mac Studio builds amd64 +
 `/version.json` returns the commit SHA baked into the image, so the watchdog can tell exactly which commit is live.
 
 Pages: `/` (featured products), `/products?q=` (search), `/pricing`, `/contact` (writes to Postgres).
+API: `POST /api/feedback` with `{"rating": 1-5, "comment": "..."}` (JSON, stored in Postgres, returns only an id).
+
+> **Intentionally vulnerable runtime.** The image is pinned to `node:26.15.0-alpine`, which is affected by
+> [CVE-2026-143945](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability)
+> (V8 `JSON.parse` use-after-free, fixed in 26.15.1). It exists so the Deploy Watchdog demo can show a
+> vulnerability being found, triaged, verified and patched. The site is only reachable over a private tailnet.
 `/healthz` returns `ok` only when the database answers.
 
 ## Run locally

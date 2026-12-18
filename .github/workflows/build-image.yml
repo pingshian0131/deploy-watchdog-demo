@@ -65,6 +65,8 @@ jobs:
           curl -fsS "http://127.0.0.1:$port/products?q=boot" | grep -q "Snow boots"
           curl -fsS "http://127.0.0.1:$port/pricing" | grep -q "Expedition"
           test "$(curl -s -o /dev/null -w '%{http_code}' -d 'name=CI&email=ci@example.com&body=smoke' "http://127.0.0.1:$port/contact")" = 200
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{"rating":5}' "http://127.0.0.1:$port/api/feedback")" = 201
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{"rating":' "http://127.0.0.1:$port/api/feedback")" = 400
 
       - name: Build amd64 + arm64 and push
         # RackNerd is amd64, the Mac is arm64
