@@ -26,7 +26,7 @@ Do not move or comment on these cards by hand, and do not call the Trello API yo
 Always call exec with these options: triage of the host takes about 4 minutes.
 
 ```json
-{"command": "python3 ~/.openclaw/workspace-shion/skills/deploy-watchdog/scripts/watchdog.py step",
+{"command": "python3 ~/.openclaw/workspace/skills/deploy-watchdog/scripts/watchdog.py step",
  "awaitResults": true, "timeoutSeconds": 1500}
 ```
 
