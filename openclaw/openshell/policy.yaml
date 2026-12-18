@@ -1,0 +1,40 @@
+# OpenShell policy for the Deploy Watchdog sandbox.
+# Everything not listed here is denied: the agent's tools can reach GitHub (read-only),
+# Trello, the demo site, the restricted collector SSH port, and the vulnerability feeds.
+version: 1
+filesystem_policy:
+  include_workdir: true
+  read_only: [/usr, /lib, /etc, /app]
+  read_write: [/sandbox, /tmp, /home/node]
+network_policies:
+  github_read_only:
+    endpoints:
+      - {host: api.github.com, port: 443, protocol: rest, enforcement: enforce, access: read-only}
+    binaries:
+      - path: /usr/bin/python3.13
+  trello:
+    endpoints:
+      - {host: api.trello.com, port: 443, protocol: rest, enforcement: enforce, access: read-write}
+    binaries:
+      - path: /usr/local/bin/node
+  demo_site:
+    endpoints:
+      - {host: 100.84.251.94, port: 8095, protocol: rest, enforcement: enforce, access: read-write}
+    binaries:
+      - path: /usr/bin/python3.13
+  collector_ssh:
+    endpoints:
+      - {host: 100.84.251.94, port: 22}
+    binaries:
+      - path: /usr/bin/ssh
+  vulnerability_feeds:
+    endpoints:
+      - {host: api.osv.dev, port: 443}
+      - {host: api.first.org, port: 443}
+      - {host: www.cisa.gov, port: 443}
+      - {host: services.nvd.nist.gov, port: 443}
+      - {host: cveawg.mitre.org, port: 443}
+      - {host: app.opencve.io, port: 443}
+      - {host: raw.githubusercontent.com, port: 443}
+    binaries:
+      - path: /usr/bin/python3.13

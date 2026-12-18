@@ -2,7 +2,7 @@
 // Fires the agent turn only when the head of main, its CI run, the deployed commit, site health
 // or the rollout deadline changed since the last check. Unchanged checks cost no model turn.
 const r = await exec({
-  command: "python3 /home/node/.openclaw/workspace-shion/skills/deploy-watchdog/scripts/watchdog.py observe",
+  command: "python3 /home/node/.openclaw/workspace/skills/deploy-watchdog/scripts/watchdog.py observe",
   timeoutSeconds: 25,
 });
 if (r.status !== "completed" || r.exitCode !== 0) {

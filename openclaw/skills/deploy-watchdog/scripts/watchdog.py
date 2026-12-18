@@ -40,7 +40,7 @@ SITE = os.environ.get("WATCHDOG_SITE", "http://100.84.251.94:8095")
 IMAGE = "harbor-mac.simple-web.cc/deploy-watchdog/demo-site"
 DEPLOY_TIMEOUT_MIN = int(os.environ.get("WATCHDOG_DEPLOY_TIMEOUT_MIN", "100"))  # watchtower polls hourly
 
-TRELLO = HOME / "workspace-shion/skills/trello/scripts/trello.mjs"
+TRELLO = HOME / "workspace/skills/trello/scripts/trello.mjs"
 LISTS = {
     "merged": "6b236faa695db89b7529be3a",
     "deploying": "6b236faa02155b2ce93bfe92",
@@ -50,7 +50,7 @@ LISTS = {
 }
 FINAL = {"verified", "failed"}
 
-VT_DIR = HOME / "workspace-shion/tools/vuln-triage"
+VT_DIR = HOME / "tools/vuln-triage"
 VT_ENV = {"VULN_TRIAGE_ENV": str(BASE / "env"), "VULN_TRIAGE_CACHE": str(BASE / "cache")}
 VT_SSH = ["--ssh", "racknerd-collector", "--ssh-config", str(BASE / "ssh/config")]
 CONTAINER_ASSET = "deploy-watchdog-demo-site-1"
