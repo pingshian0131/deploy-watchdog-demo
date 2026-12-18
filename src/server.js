@@ -57,7 +57,7 @@ app.get('/products', async (req, res, next) => {
 
 app.get('/pricing', async (_req, res, next) => {
   try {
-    const { rows } = await pool.query('SELECT name, price_cents, perks FROM plans ORDER BY sort_order');
+    const { rows } = await pool.query('SELECT name, price_cents, perks FROM plans ORDER BY display_order');
     res.send(layout('Pricing', `
       <h2>Pricing</h2>
       <table id="price-table">
