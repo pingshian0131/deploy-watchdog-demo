@@ -2,7 +2,7 @@
 
 A tiny demo storefront used as the deploy target for **Deploy Watchdog**, an OpenClaw workflow built for the DEV OpenClaw Challenge (Round 2).
 
-Pipeline: push to `main` → GitHub Actions builds `ghcr.io/pingshian0131/deploy-watchdog-demo:main` → Watchtower on the server swaps the container at 03:00 Asia/Taipei → OpenClaw verifies the live site and reports to Trello.
+Pipeline: push to `main` → a self-hosted runner on a Mac Studio builds amd64 + arm64 images and pushes them to a private Harbor (`harbor-mac.simple-web.cc`, reachable only over Tailscale) → Watchtower on the server pulls `:main` at the top of every hour → OpenClaw verifies the live site and reports to Trello.
 
 `/version.json` returns the commit SHA baked into the image, so the watchdog can tell exactly which commit is live.
 

@@ -1,7 +1,11 @@
 name: Build image
 
-# Push to main builds the image and pushes it to GHCR.
-# Watchtower on the server pulls :main at 03:00 (Asia/Taipei) and restarts the container.
+# Push to main builds the image on the self-hosted runner (Mac Studio) and pushes it to Harbor.
+# Watchtower on the RackNerd server pulls :main at the top of every hour and restarts the container.
+#
+# Security: only push / manual runs reach the self-hosted runner. There is deliberately no
+# pull_request trigger, and the repo requires approval before workflows from outside
+# contributors run, so a fork cannot execute code on the Mac.
 on:
   push:
     branches: [main]
@@ -13,36 +17,64 @@ concurrency:
 
 permissions:
   contents: read
-  packages: write
 
 env:
-  IMAGE: ghcr.io/${{ github.repository }}
+  REGISTRY: harbor-mac.simple-web.cc
+  IMAGE: harbor-mac.simple-web.cc/deploy-watchdog/demo-site
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, harbor, deploy-watchdog]
     steps:
       - uses: actions/checkout@v4
-      - uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build
+
+      - name: Use a per-job Docker config
+        # Keeps the Harbor login out of the Mac user's own ~/.docker (and its keychain helper)
+        run: |
+          cfg="$RUNNER_TEMP/docker-config"
+          mkdir -p "$cfg/cli-plugins"
+          ln -sf "$HOME/.docker/cli-plugins/docker-buildx" "$cfg/cli-plugins/docker-buildx"
+          echo '{}' > "$cfg/config.json"
+          echo "DOCKER_CONFIG=$cfg" >> "$GITHUB_ENV"
+          echo "DOCKER_HOST=unix://$HOME/.orbstack/run/docker.sock" >> "$GITHUB_ENV"
+
+      - name: Log in to Harbor
+        env:
+          HARBOR_USER: ${{ secrets.HARBOR_USER }}
+          HARBOR_PASSWORD: ${{ secrets.HARBOR_PASSWORD }}
+        run: echo "$HARBOR_PASSWORD" | docker login "$REGISTRY" -u "$HARBOR_USER" --password-stdin
+
+      - name: Build for the runner and smoke test
         run: |
           docker build \
             --build-arg GIT_SHA=${{ github.sha }} \
             --build-arg BUILD_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ) \
-            --label org.opencontainers.image.source=https://github.com/${{ github.repository }} \
-            -t "$IMAGE:main" -t "$IMAGE:${{ github.sha }}" .
-      - name: Smoke test the image
-        run: |
-          docker run -d --name smoke -p 8080:80 "$IMAGE:main"
+            -t "smoke-${{ github.sha }}" .
+          docker rm -f "smoke-${{ github.run_id }}" >/dev/null 2>&1 || true
+          docker run -d --name "smoke-${{ github.run_id }}" -p 127.0.0.1::80 "smoke-${{ github.sha }}"
+          port=$(docker port "smoke-${{ github.run_id }}" 80/tcp | head -1 | cut -d: -f2)
           sleep 2
-          curl -fsS http://localhost:8080/healthz
-          curl -fsS http://localhost:8080/version.json | grep -q "${{ github.sha }}"
-          docker rm -f smoke
-      - name: Push
+          curl -fsS "http://127.0.0.1:$port/healthz"
+          curl -fsS "http://127.0.0.1:$port/version.json" | grep -q "${{ github.sha }}"
+
+      - name: Build amd64 + arm64 and push
+        # RackNerd is amd64, the Mac is arm64
         run: |
-          docker push "$IMAGE:main"
-          docker push "$IMAGE:${{ github.sha }}"
+          docker buildx create --name watchdog --driver docker-container --use >/dev/null
+          docker buildx build \
+            --platform linux/amd64,linux/arm64 \
+            --build-arg GIT_SHA=${{ github.sha }} \
+            --build-arg BUILD_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ) \
+            --label org.opencontainers.image.source=https://github.com/${{ github.repository }} \
+            --label org.opencontainers.image.revision=${{ github.sha }} \
+            -t "$IMAGE:main" -t "$IMAGE:${{ github.sha }}" \
+            --push .
+
+      - name: Clean up
+        if: always()
+        run: |
+          docker rm -f "smoke-${{ github.run_id }}" >/dev/null 2>&1 || true
+          docker rmi "smoke-${{ github.sha }}" >/dev/null 2>&1 || true
+          docker buildx rm watchdog >/dev/null 2>&1 || true
+          docker logout "$REGISTRY" >/dev/null 2>&1 || true
+          rm -rf "$DOCKER_CONFIG"
