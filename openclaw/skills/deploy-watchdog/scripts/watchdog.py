@@ -101,8 +101,8 @@ GH_CACHE = BASE / "github-etags.json"
 
 
 def gh(path: str):
-    """GitHub API GET with ETag revalidation. Unauthenticated calls get 60 per hour per IP, and polling
-    every two minutes needs about that many; a 304 Not Modified answer does not count against the limit."""
+    """GitHub API GET with ETag revalidation. Unauthenticated calls get 60 per hour per IP. A 304 answer only
+    skips the limit for authenticated calls (GITHUB_TOKEN), so observe() also keeps the number of calls low."""
     try:
         cache = json.loads(GH_CACHE.read_text())
     except (OSError, ValueError):
@@ -144,14 +144,18 @@ def observe(state: dict | None = None) -> dict:
     state = state if state is not None else load_state()
     c = gh("/commits/main")
     head = {"sha": c["sha"], "title": c["commit"]["message"].splitlines()[0][:120]}
-    runs = gh(f"/actions/workflows/{WORKFLOW}/runs?head_sha={head['sha']}&per_page=1").get("workflow_runs", [])
-    ci = {"status": runs[0]["status"], "conclusion": runs[0]["conclusion"]} if runs else {"status": "none"}
+    card = state["cards"].get(head["sha"], {})
+    # CI status only matters until the card leaves "merged"; skipping it afterwards halves the GitHub calls.
+    if card.get("stage") in (None, "merged"):
+        runs = gh(f"/actions/workflows/{WORKFLOW}/runs?head_sha={head['sha']}&per_page=1").get("workflow_runs", [])
+        ci = {"status": runs[0]["status"], "conclusion": runs[0]["conclusion"]} if runs else {"status": "none"}
+    else:
+        ci = {"status": "not-checked"}
     code, text, _ = http(f"{SITE}/version.json", timeout=15)
     try:
         deployed = json.loads(text).get("sha") if code == 200 else None
     except ValueError:
         deployed = None
-    card = state["cards"].get(head["sha"], {})
     overdue = (card.get("stage") == "deploying"
                and minutes_since(card["since"]["deploying"]) > DEPLOY_TIMEOUT_MIN)
     return {"head": head, "ci": ci, "deployed_sha": deployed, "site_up": code == 200,
